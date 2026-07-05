@@ -64,30 +64,51 @@ function App() {
       ));
   };
 
-  const editPlayer = async(id: number) => {
+  const editPlayer = async (id: number) => {
+    const newName = prompt("Enter new name (leave blank to keep current)");
+    const newPosition = prompt(
+      "Enter new position (leave blank to keep current)"
+    );
 
-    let newPosition = prompt("Enter new position");
+    const updateData: {
+      name?: string;
+      position?: string;
+    } = {};
 
-    if(newPosition) {
-      await fetch(`http://localhost:5000/players/${id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          position: newPosition
-        })
-      });
-      
-      const updatedPlayers = players.map((player) => 
-        player.id === id
-          ? {...player, position: newPosition}
-          : player
-      )
-
-      setPlayers(updatedPlayers);
+    if (newName && newName.trim() !== "") {
+      updateData.name = newName.trim();
     }
-  }
+
+    if (newPosition && newPosition.trim() !== "") {
+      updateData.position = newPosition.trim();
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      return;
+    }
+
+    const response = await fetch(`http://localhost:5000/players/${id}`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(updateData),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      alert(JSON.stringify(errorData.errors, null, 2));
+      return;
+    }
+
+    const data = await response.json();
+
+    setPlayers((currentPlayers) =>
+      currentPlayers.map((player) =>
+        player.id === id ? data.player : player
+      )
+    );
+  };
 
   return (
     <div>

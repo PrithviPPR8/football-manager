@@ -1,49 +1,33 @@
-const CreatePlayerSchema = require("../schemas/playerSchema");
+const { CreatePlayerSchema, UpdatePlayerSchema} = require("../schemas/playerSchema");
 
-let players = [
-    {
-        id: 1,
-        name: "Messi",
-        position: "Forward",
-    },
-    {
-        id: 2,
-        name: "Modric",
-        position: "Midfielder",
-    }
-];
+const prisma = require("../config/prisma");
+const formatZodErrors = require("../utils/formatZodErrors");
 
-const getPlayers = (req, res) => {
+const getPlayers = async (req, res) => {
+    const players = await prisma.player.findMany();
     res.json(players);
 }
 
-const addPlayer = (req, res) => {
+const addPlayer = async (req, res) => {
     console.log(req.body);
 
     const result = CreatePlayerSchema.safeParse(req.body);
 
     if (!result.success) {
-        const errors = {};
-
-        for (const issue of result.error.issues) {
-            errors[issue.path[0]] = issue.message;
-        }
-
         return res.status(400).json({
             message: "Validation failed",
-            errors,
+            errors: formatZodErrors(result.error),
         });
     }
 
     const { name, position } = result.data;
 
-    const newPlayer = {
-        id: Date.now(),
-        name,
-        position,
-    };
-
-    players.push(newPlayer);
+    const newPlayer = await prisma.player.create({
+        data: {
+            name,
+            position,
+        },
+    });
 
     return res.status(201).json({
         message: "Player added",
@@ -51,51 +35,76 @@ const addPlayer = (req, res) => {
     });
 };
 
-const deletePlayer = (req, res) => {
+const deletePlayer = async (req, res) => {
     const id = Number(req.params.id);
 
-    players = players.filter(
-        (player) => player.id !== id
-    );
+    await prisma.player.delete({
+        where: {
+            id,
+        },
+    });
 
-    res.json({
+    return res.json({
         message: "Player deleted",
     });
 };
 
-const updatePlayer = (req, res) => {
+const updatePlayer = async (req, res) => {
     const id = Number(req.params.id);
-    const { name, position } = req.body;
 
-    const playerToUpdate = players.find(
-        (player) => player.id === id
-    )
+    const result = UpdatePlayerSchema.safeParse(req.body);
 
-    if(!playerToUpdate) {
+    if (!result.success) {
+        return res.status(400).json({
+            message: "Validation failed",
+            errors: formatZodErrors(result.error),
+        });
+    }
+
+    const { name, position } = result.data;
+
+    // Find player first
+    const existingPlayer = await prisma.player.findUnique({
+        where: {
+            id,
+        },
+    });
+
+    if (!existingPlayer) {
         return res.status(404).json({
-            message: "Player not found"
-        })
+            message: "Player not found",
+        });
     }
 
-    if(!name && !position) {
-        return res.status(409).json({
-            message: "Nothing to update"
-        })
+    // Build object containing only fields that should be updated
+    const updateData = {};
+
+    if (name) {
+        updateData.name = name;
     }
 
-    if(name) {
-        playerToUpdate.name = name;
+    if (position) {
+        updateData.position = position;
     }
 
-    if(position) {
-        playerToUpdate.position = position;
+    if (Object.keys(updateData).length === 0) {
+        return res.status(400).json({
+            message: "Nothing to update",
+        });
     }
+
+    const updatedPlayer = await prisma.player.update({
+        where: {
+            id,
+        },
+        data: updateData,
+    });
 
     return res.status(200).json({
         message: "Player updated successfully",
-        player: playerToUpdate
-    })
-}
+        player: updatedPlayer,
+    });
+};
 
 module.exports = {
     getPlayers,
